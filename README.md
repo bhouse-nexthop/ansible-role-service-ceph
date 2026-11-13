@@ -102,6 +102,15 @@ framework. All daemons run as OCI containers managed by podman.
 * `ceph_container_image`: Container image path, without the tag. Default:
   `quay.io/ceph/ceph`. Override this when using a private registry mirror
   (see *Using a private registry mirror* below).
+* `ceph_container_tag`: Tag of `ceph_container_image` to deploy. Default:
+  `v{{ ceph_version }}`. Override it to run a custom build of the same
+  release, e.g. upstream `v20.2.3` plus a backported fix, pushed as
+  `registry.example.com/ceph:v20.2.3-myfix`. `ceph_version` must still be the
+  version that image reports. On an existing cephadm cluster, **changing the
+  tag also triggers a rolling `ceph orch upgrade`** even when the version is
+  unchanged: the role compares each daemon's running image ID against the
+  target, not just its version. Revert it to the default to go back to the
+  upstream image the same way.
 * `ceph_cephadm_user`: System user created on all nodes that cephadm uses
   for SSH management. Defaults to `cephadm`. This user is given passwordless
   sudo on all cluster nodes and holds the SSH keypair used for inter-node

@@ -70,7 +70,7 @@
 
     - name: "Resolve image_id for the configured ceph image"
       ansible.builtin.command: >
-        podman image inspect {{ ceph_container_image }}:v{{ ceph_version }}
+        podman image inspect {{ ceph_container_image }}:{{ ceph_container_tag }}
         --format {{ '{{' }}.Id{{ '}}' }}
       register: _expected_image_id
       changed_when: false
@@ -97,7 +97,7 @@
           | list | length == 0
         fail_msg: >-
           Daemons still running a container image other than
-          {{ ceph_container_image }}:v{{ ceph_version }} after three
+          {{ ceph_container_image }}:{{ ceph_container_tag }} after three
           normalize passes:
           {{ (_normalize_final.stdout | from_json)
              | selectattr('container_image_id', 'defined')
