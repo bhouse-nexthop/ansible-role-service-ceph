@@ -127,10 +127,10 @@ This validates that the image exists and is pullable and reports which daemons
 would be updated, without restarting anything. Fix a bad tag or an unreachable
 registry here rather than at `UPGRADE_FAILED_PULL` with daemons already moving.
 
-Pre-pulling the image on every host shortens the window considerably. The role
-does this in `cephadm-prereqs.yml`, so the cheapest way to get it is to run the
-role once with `ceph_version` still at the *old* value after pointing
-`ceph_container_image` at the new tag — or just do it directly:
+Pre-pulling the image on every host shortens the window considerably. Do it
+directly; don't do it by running the role with the new image configured, since
+the role starts the upgrade as soon as the configured image differs from what
+the daemons run (see *Letting the role drive it*):
 
 ```bash
 ansible -m command -a 'cephadm --image quay.io/ceph/ceph:v20.2.3 pull' <ceph hosts>
@@ -314,17 +314,29 @@ old image.
 
 ## Letting the role drive it
 
-Bump `ceph_version` and run the role. `cephadm-version.yml` will, on the
+Bump `ceph_version` (or change `ceph_container_tag`, for a custom build of
+the same release) and run the role. `cephadm-version.yml` will, on the
 bootstrap node:
 
-1. read `ceph versions` and compare *every* daemon against `ceph_version`;
+1. read `ceph versions` and compare *every* daemon against `ceph_version`,
+   and read `ceph orch ps` and compare every Ceph-image daemon's
+   `container_image_id` against the target image's ID (pulling the target on
+   the bootstrap node first if needed). Either difference means an upgrade;
 2. assert health, OSD up/in counts, absent blocking PG states, and a standby
    mgr (steps 1 above) before starting anything;
-3. run `ceph orch upgrade check` against the target image;
+3. run `ceph orch upgrade check` against the target image, and assert the
+   version it reports is `ceph_version`;
 4. set `noautoscale`;
 5. `ceph orch upgrade start`, then poll `ceph orch upgrade status` until it is
    idle — failing fast on `is_paused` rather than spinning out the timeout;
-6. clear `noautoscale` and assert `ceph versions` is uniformly on the target.
+6. clear `noautoscale`, assert `ceph versions` is uniformly on the target, and
+   assert every Ceph-image daemon now runs the target image ID. That last
+   check catches an upgrade someone stopped with `ceph orch upgrade stop`,
+   which the version check can't see for a same-version image change.
+
+Because the trigger is the image ID, a tag that is re-pushed with new content
+starts an upgrade on the next run, and the role can't tell which content you
+meant. Treat custom tags as immutable: push a new tag for every rebuild.
 
 A run that ends on a paused upgrade fails at step 5 and deliberately leaves
 `noautoscale` set — the upgrade is still pending. The next run that sees it

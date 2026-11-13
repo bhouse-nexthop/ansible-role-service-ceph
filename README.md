@@ -110,7 +110,12 @@ framework. All daemons run as OCI containers managed by podman.
   tag also triggers a rolling `ceph orch upgrade`** even when the version is
   unchanged: the role compares each daemon's running image ID against the
   target, not just its version. Revert it to the default to go back to the
-  upstream image the same way.
+  upstream image the same way. Treat such tags as immutable: re-pushing a tag
+  with new content also starts an upgrade on the next run. For a custom
+  build, set only `ceph_container_image` and `ceph_container_tag`; leave
+  `ceph_container_registry` at `quay.io`. Changing it installs a
+  registries.conf mirror that redirects every `quay.io/ceph/*` pull into
+  the directory holding `ceph_container_image`.
 * `ceph_cephadm_user`: System user created on all nodes that cephadm uses
   for SSH management. Defaults to `cephadm`. This user is given passwordless
   sudo on all cluster nodes and holds the SSH keypair used for inter-node
@@ -310,8 +315,9 @@ assertions at the start of each run enforce this automatically.
 
 ### Upgrading Ceph version after migration
 
-After migration is complete, upgrade by bumping `ceph_version` in your group
-vars and re-running the playbook:
+After migration is complete, upgrade by bumping `ceph_version` (or, for a
+custom build of the same release, `ceph_container_tag`) in your group vars and
+re-running the playbook:
 
 ```yaml
 ceph_version: "20.2.3"   # or the next release
@@ -321,7 +327,8 @@ ceph_version: "20.2.3"   # or the next release
 ansible-playbook deploy.yml --tags ceph
 ```
 
-The role detects that one or more daemons differ from `ceph_version`, asserts
+The role detects that one or more daemons differ from `ceph_version` or run a
+different image than the configured one, asserts
 the cluster is fit to upgrade, runs
 `ceph orch upgrade start --image quay.io/ceph/ceph:v20.2.3`, and polls until the
 upgrade is complete before proceeding. The rolling restart is performed by the
