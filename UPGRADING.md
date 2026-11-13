@@ -294,11 +294,16 @@ ceph osd require-osd-release tentacle
 
 ## 7. Hand back to the role
 
-Only after `ceph versions` is uniformly on the new release:
+Only after `ceph versions` is uniformly on the new release, set the inventory
+to exactly what you deployed: the version, and the image and tag too if you
+upgraded to anything other than `quay.io/ceph/ceph:v<version>`:
 
 ```yaml
 # inventory/<env>/group_vars/<cluster>.yaml
 ceph_version: "20.2.3"
+# only for a non-default image:
+# ceph_container_image: "registry.example.com/ceph"
+# ceph_container_tag: "v20.2.3-myfix"
 ```
 
 ```bash
@@ -307,10 +312,12 @@ ansible-playbook deploy.yml --tags ceph -l <ceph hosts>
 
 The role will see the deployed version already matches, skip the upgrade
 phase, re-pin `mgr/cephadm/container_image_base` to the new tag, and find
-nothing for image normalization to do. Leaving `ceph_version` stale after a
+nothing for image normalization to do. Leaving the inventory stale after a
 manual upgrade is the failure mode to avoid: the cluster and the inventory
-disagree, and every subsequent run will try to normalize daemons back onto the
-old image.
+disagree, and the next run starts an orchestrated `ceph orch upgrade` back to
+the configured image. cephadm allows a downgrade within the same minor
+release, so a stale `ceph_version` such as `20.2.2`, or a forgotten custom
+tag, rolls the whole cluster back without complaint.
 
 ## Letting the role drive it
 
@@ -334,9 +341,12 @@ bootstrap node:
    check catches an upgrade someone stopped with `ceph orch upgrade stop`,
    which the version check can't see for a same-version image change.
 
-Because the trigger is the image ID, a tag that is re-pushed with new content
-starts an upgrade on the next run, and the role can't tell which content you
-meant. Treat custom tags as immutable: push a new tag for every rebuild.
+Treat custom tags as immutable: push a new tag for every rebuild. The role
+takes the target image ID from the bootstrap node's local copy of the tag and
+never re-pulls a tag it already has, so a re-pushed tag is not detected as a
+change. If an upgrade starts for some other reason, step 3 fails when
+cephadm's view of the tag (pulled fresh from the registry) differs from that
+local copy.
 
 A run that ends on a paused upgrade fails at step 5 and deliberately leaves
 `noautoscale` set — the upgrade is still pending. The next run that sees it
@@ -356,7 +366,7 @@ Relevant variables (`defaults/main.yml`):
 | `ceph_upgrade_poll_delay` | `30` | seconds between status polls |
 | `ceph_upgrade_allowed_health` | `[HEALTH_OK, HEALTH_WARN]` | health states an upgrade may start under |
 | `ceph_upgrade_blocking_pg_states` | `[down, recovering, incomplete, undersized, backfilling]` | PG states that block a start |
-| `ceph_upgrade_precheck` | `true` | run `ceph orch upgrade check` first |
+| `ceph_upgrade_precheck` | `true` | run `ceph orch upgrade check` first, and assert the image reports `ceph_version` and is the image the role compared against. With it off, a wrong tag is only caught after the upgrade has run |
 | `ceph_upgrade_pause_autoscale` | `true` | hold `noautoscale` for the duration |
 
 The role does **not** stagger by daemon type, host or CRUSH bucket. If you want

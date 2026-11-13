@@ -110,8 +110,10 @@ framework. All daemons run as OCI containers managed by podman.
   tag also triggers a rolling `ceph orch upgrade`** even when the version is
   unchanged: the role compares each daemon's running image ID against the
   target, not just its version. Revert it to the default to go back to the
-  upstream image the same way. Treat such tags as immutable: re-pushing a tag
-  with new content also starts an upgrade on the next run. For a custom
+  upstream image the same way. Treat such tags as immutable: the role
+  doesn't notice a re-pushed tag (it compares against the bootstrap node's
+  local copy), and fails the upgrade pre-check if cephadm resolves the tag to
+  different content. For a custom
   build, set only `ceph_container_image` and `ceph_container_tag`; leave
   `ceph_container_registry` at `quay.io`. Changing it installs a
   registries.conf mirror that redirects every `quay.io/ceph/*` pull into
